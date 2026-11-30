@@ -90,6 +90,18 @@ defmodule Ecto.QueryTest do
                    fn ->
                      from p in "posts", where: p.id == ^id
                    end
+
+      assert_raise ArgumentError,
+                   ~r"comparing `p.id` with `nil` is forbidden as it is unsafe",
+                   fn ->
+                     from p in "posts", where: p.id == type(^id, :integer)
+                   end
+
+      assert_raise ArgumentError,
+                   ~r"comparing `p.id` with `nil` is forbidden as it is unsafe",
+                   fn ->
+                     from p in "posts", where: type(^id, :integer) > p.id
+                   end
     end
 
     test "allows arbitrary parentheses in where" do

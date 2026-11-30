@@ -22,6 +22,7 @@
   * [Ecto.Changeset]  Redact fields in Ecto.InvalidChangesetError and mixed keys CastError messages
   * [Ecto.Query] Fix subqueries in interpolated join filters (this changes the representation of `JoinExpr.on` fields to a `BooleanExpr`)
   * [Ecto.Query] Fix selecting lists of fields and using `map/2` from subqueries
+  * [Ecto.Query] Raise when comparing with an interpolated `nil` wrapped in `type/2`, such as `p.id == type(^nil, :integer)`, as done for regular interpolations
   * [Ecto.Query] Sort escaped map and struct fields for deterministic compilation output
   * [Ecto.Repo] Fix `exists?/2` semantics for queries with combinations such as `union`, `intersect`, and `except`
   * [Ecto.Repo] Map fields from source queries in `insert_all/3` through the destination schema, respecting column names and writable settings

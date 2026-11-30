@@ -618,6 +618,9 @@ defmodule Ecto.Query.Builder do
   defp wrap_nil(params, {:{}, _, [:^, _, [ix]]}, to_compare),
     do: wrap_nil(params, length(params) - ix - 1, to_compare, [])
 
+  defp wrap_nil(params, {:{}, _, [:type, _, [{:{}, _, [:^, _, [ix]]}, _]]}, to_compare),
+    do: wrap_nil(params, length(params) - ix - 1, to_compare, [])
+
   defp wrap_nil(params, _other, _to_compare), do: params
 
   defp wrap_nil([{val, type} | params], 0, to_compare, acc) do
