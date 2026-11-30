@@ -1,20 +1,20 @@
 # Changelog for v3.x
 
-## v3.15.0-dev
+## v3.15.0 (2026-11-30)
 
 ### Enhancements
 
   * [Ecto] Allow passing custom loader and dumper functions to `embedded_load/3` and `embedded_dump/2`
   * [Ecto.Changeset] Keep the data type in the typespecs of changeset functions
   * [Ecto.Changeset] Make `validate_length/3` count codepoints by default, aligning it with how databases typically enforce string length limits
+  * [Ecto.Encrypted] Add `Ecto.Encrypted`, a type that encrypts values with AEAD ciphers from Erlang's `:crypto` before writing them to the database
+  * [Ecto.HMAC] Add `Ecto.HMAC`, a type that stores the HMAC of a value, allowing encrypted values to be looked up
   * [Ecto.Query] Allow assigning column names to fragment sources via the `:columns` option, so they can be referenced elsewhere in the query without hard-coding them in the fragment string:
 
         from f in fragment("generate_series(?, ?)", ^1, ^10, columns: [:x]),
           where: f.x > 5,
           select: f.x
 
-  * [Ecto.Encrypted] Add `Ecto.Encrypted`, a type that encrypts values with AEAD ciphers from Erlang's `:crypto` before writing them to the database
-  * [Ecto.HMAC] Add `Ecto.HMAC`, a type that stores the HMAC of a value, allowing encrypted values to be looked up
   * [Ecto.Repo] Skip the implicit transaction on insert and update when changed embeds have no `prepare_changes` callbacks
 
 ### Bug fixes
