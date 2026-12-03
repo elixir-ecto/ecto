@@ -4443,8 +4443,9 @@ defimpl Inspect, for: Ecto.Changeset do
   defp redact_related_params(params, :many, related) when is_list(params),
     do: Enum.map(params, &redact_params(&1, related))
 
-  defp redact_related_params(params, :many, related) when is_map(params),
-    do: Map.new(params, fn {index, value} -> {index, redact_params(value, related)} end)
+  defp redact_related_params(params, :many, related)
+       when is_map(params) and not is_struct(params),
+       do: Map.new(params, fn {index, value} -> {index, redact_params(value, related)} end)
 
   defp redact_related_params(params, :one, related),
     do: redact_params(params, related)
