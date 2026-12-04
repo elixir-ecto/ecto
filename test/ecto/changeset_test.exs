@@ -3809,6 +3809,25 @@ defmodule Ecto.ChangesetTest do
       assert message =~ ~s("username" => "two")
     end
 
+    test "produces the message when params have an association that is not loaded" do
+      params = Map.from_struct(%Post{})
+
+      changeset =
+        %Post{}
+        |> cast(params, [:title])
+        |> validate_required([:title])
+
+      exception =
+        assert_raise Ecto.InvalidChangesetError, fn -> apply_action!(changeset, :insert) end
+
+      message = Exception.message(exception)
+
+      assert message =~ "could not perform insert because changeset is invalid"
+
+      assert message =~
+               ~s("comments" => #Ecto.Association.NotLoaded<association :comments is not loaded>)
+    end
+
     test "keeps changes and params for schemaless changesets" do
       changeset =
         {%{}, %{title: :string}}
