@@ -504,7 +504,8 @@ defmodule Ecto.Repo.Schema do
 
     wrap_in_transaction(adapter, adapter_meta, opts, changeset, assocs, embeds, prepare, fn ->
       assoc_opts = assoc_opts(assocs, opts)
-      user_changeset = changeset |> run_prepare(prepare) |> drop_non_writable_changes!(drop_fields, schema, :insert)
+      original = changeset
+      user_changeset = original |> run_prepare(prepare) |> drop_non_writable_changes!(drop_fields, schema, :insert)
 
       {changeset, parents, children, _} = pop_assocs(user_changeset, assocs)
       changeset = process_parents(changeset, user_changeset, parents, [], adapter, assoc_opts)
@@ -554,13 +555,13 @@ defmodule Ecto.Repo.Schema do
 
             changeset
             |> load_changes(:loaded, return_types, values, embeds, autogen, adapter, schema_meta)
-            |> process_children(user_changeset, children, adapter, assoc_opts)
+            |> process_children(user_changeset, original, children, adapter, assoc_opts)
 
           {:error, changeset} ->
-            {:error, restore_lock_fields(changeset)}
+            {:error, restore_lock_fields(changeset, original)}
         end
       else
-        {:error, restore_lock_fields(changeset)}
+        {:error, restore_lock_fields(changeset, original)}
       end
     end)
   end
@@ -630,7 +631,8 @@ defmodule Ecto.Repo.Schema do
     if changeset.changes != %{} or force? do
       wrap_in_transaction(adapter, adapter_meta, opts, changeset, assocs, embeds, prepare, fn ->
         assoc_opts = assoc_opts(assocs, opts)
-        user_changeset = changeset |> run_prepare(prepare) |> drop_non_writable_changes!(drop_fields, schema, :update)
+        original = changeset
+        user_changeset = original |> run_prepare(prepare) |> drop_non_writable_changes!(drop_fields, schema, :update)
 
         {changeset, parents, children, reset_parents} = pop_assocs(user_changeset, assocs)
 
@@ -671,13 +673,13 @@ defmodule Ecto.Repo.Schema do
                 adapter,
                 schema_meta
               )
-              |> process_children(user_changeset, children, adapter, assoc_opts)
+              |> process_children(user_changeset, original, children, adapter, assoc_opts)
 
             {:error, changeset} ->
-              {:error, restore_lock_fields(changeset)}
+              {:error, restore_lock_fields(changeset, original)}
           end
         else
-          {:error, restore_lock_fields(changeset)}
+          {:error, restore_lock_fields(changeset, original)}
         end
       end)
     else
@@ -806,7 +808,8 @@ defmodule Ecto.Repo.Schema do
       |> fields_to_sources(dumper)
 
     wrap_in_transaction(adapter, adapter_meta, opts, assocs != [], prepare, fn ->
-      changeset = run_prepare(changeset, prepare)
+      original = changeset
+      changeset = run_prepare(original, prepare)
 
       if changeset.valid? do
         filters = add_pk_filter!(changeset.filters, struct)
@@ -845,10 +848,10 @@ defmodule Ecto.Repo.Schema do
             {:ok, changeset.data}
 
           {:error, changeset} ->
-            {:error, restore_lock_fields(changeset)}
+            {:error, restore_lock_fields(changeset, original)}
         end
       else
-        {:error, restore_lock_fields(changeset)}
+        {:error, restore_lock_fields(changeset, original)}
       end
     end)
   end
@@ -945,10 +948,15 @@ defmodule Ecto.Repo.Schema do
   defp put_repo_and_action(changeset, action, repo, {_adapter_meta, opts}),
     do: %{changeset | action: action, repo: repo, repo_opts: opts}
 
-  # optimistic_lock stores the original values in filters, even when they matched the data.
-  defp restore_lock_fields(changeset) do
-    Changeset.change(changeset, changeset.filters)
+  # An unchanged lock field was absent from changes before prepare_changes.
+  defp restore_lock_fields(changeset, %{filters: filters, changes: changes})
+       when map_size(filters) > 0 do
+    fields = Map.keys(filters)
+    restored = Map.merge(Map.drop(changeset.changes, fields), Map.take(changes, fields))
+    %{changeset | changes: restored}
   end
+
+  defp restore_lock_fields(changeset, _original), do: changeset
 
   defp run_prepare(changeset, prepare) do
     Enum.reduce(Enum.reverse(prepare), changeset, fn fun, acc ->
@@ -1315,14 +1323,14 @@ defmodule Ecto.Repo.Schema do
     end)
   end
 
-  defp process_children(changeset, user_changeset, assocs, adapter, opts) do
+  defp process_children(changeset, user_changeset, original, assocs, adapter, opts) do
     case Ecto.Association.on_repo_change(changeset, assocs, adapter, opts) do
       {:ok, struct} ->
         {:ok, struct}
 
       {:error, changes} ->
         changes = Map.merge(user_changeset.changes, changes)
-        {:error, restore_lock_fields(%{user_changeset | changes: changes, valid?: false})}
+        {:error, restore_lock_fields(%{user_changeset | changes: changes, valid?: false}, original)}
     end
   end
 
