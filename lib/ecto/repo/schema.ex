@@ -952,7 +952,7 @@ defmodule Ecto.Repo.Schema do
   defp restore_lock_fields({:error, %Changeset{} = changeset}, %{filters: filters, changes: changes})
        when map_size(filters) > 0 do
     fields = Map.keys(filters)
-    restored = Map.merge(Map.drop(changeset.changes, fields), Map.take(changes, fields))
+    restored = Map.merge(changeset.changes, Map.take(changes, fields))
     {:error, %{changeset | changes: restored}}
   end
 
