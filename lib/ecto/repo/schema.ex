@@ -563,6 +563,7 @@ defmodule Ecto.Repo.Schema do
         {:error, changeset}
       end
     end)
+    |> restore_lock_fields(changeset)
   end
 
   defp do_insert(repo, %Changeset{valid?: false} = changeset, tuplet) do
@@ -680,6 +681,7 @@ defmodule Ecto.Repo.Schema do
           {:error, changeset}
         end
       end)
+      |> restore_lock_fields(changeset)
     else
       {:ok, changeset.data}
     end
@@ -851,6 +853,7 @@ defmodule Ecto.Repo.Schema do
         {:error, changeset}
       end
     end)
+    |> restore_lock_fields(changeset)
   end
 
   defp do_delete(repo, _name, %Changeset{valid?: false} = changeset, tuplet) do
@@ -944,6 +947,16 @@ defmodule Ecto.Repo.Schema do
 
   defp put_repo_and_action(changeset, action, repo, {_adapter_meta, opts}),
     do: %{changeset | action: action, repo: repo, repo_opts: opts}
+
+  # Undo optimistic_lock increments without discarding other prepared changes.
+  defp restore_lock_fields({:error, %Changeset{} = changeset}, %{filters: filters, changes: changes})
+       when map_size(filters) > 0 do
+    fields = Map.keys(filters)
+    restored = Map.merge(Map.drop(changeset.changes, fields), Map.take(changes, fields))
+    {:error, %{changeset | changes: restored}}
+  end
+
+  defp restore_lock_fields(result, _changeset), do: result
 
   defp run_prepare(changeset, prepare) do
     Enum.reduce(Enum.reverse(prepare), changeset, fn fun, acc ->
