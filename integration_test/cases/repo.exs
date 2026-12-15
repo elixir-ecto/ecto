@@ -295,6 +295,26 @@ defmodule Ecto.Integration.RepoTest do
     assert_raise Ecto.StaleEntryError, fn -> TestRepo.delete!(changeset_stale) end
   end
 
+  test "a stale update keeps the submitted lock version on retry" do
+    import Ecto.Changeset, only: [cast: 3, change: 2, get_field: 2, optimistic_lock: 2]
+
+    original = TestRepo.insert!(%Comment{})
+    current = original |> change(text: "new") |> optimistic_lock(:lock_version) |> TestRepo.update!()
+
+    update = fn comment, version ->
+      comment
+      |> cast(%{text: "stale", lock_version: version}, [:text, :lock_version])
+      |> optimistic_lock(:lock_version)
+      |> TestRepo.update(stale_error_field: :lock_version)
+    end
+
+    assert {:error, changeset} = update.(original, original.lock_version)
+    assert {:error, retry} = update.(current, get_field(changeset, :lock_version))
+    assert retry.errors == [lock_version: {"is stale", [stale: true]}]
+    assert get_field(changeset, :lock_version) == original.lock_version
+    assert get_field(retry, :lock_version) == original.lock_version
+  end
+
   test "optimistic locking in update operation with nil field" do
     import Ecto.Changeset, only: [cast: 3, optimistic_lock: 3]
 

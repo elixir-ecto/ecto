@@ -556,11 +556,11 @@ defmodule Ecto.Repo.Schema do
             |> load_changes(:loaded, return_types, values, embeds, autogen, adapter, schema_meta)
             |> process_children(user_changeset, children, adapter, assoc_opts)
 
-          {:error, _} = error ->
-            error
+          {:error, changeset} ->
+            {:error, restore_lock_fields(changeset)}
         end
       else
-        {:error, changeset}
+        {:error, restore_lock_fields(changeset)}
       end
     end)
   end
@@ -673,11 +673,11 @@ defmodule Ecto.Repo.Schema do
               )
               |> process_children(user_changeset, children, adapter, assoc_opts)
 
-            {:error, _} = error ->
-              error
+            {:error, changeset} ->
+              {:error, restore_lock_fields(changeset)}
           end
         else
-          {:error, changeset}
+          {:error, restore_lock_fields(changeset)}
         end
       end)
     else
@@ -844,11 +844,11 @@ defmodule Ecto.Repo.Schema do
 
             {:ok, changeset.data}
 
-          {:error, _} = error ->
-            error
+          {:error, changeset} ->
+            {:error, restore_lock_fields(changeset)}
         end
       else
-        {:error, changeset}
+        {:error, restore_lock_fields(changeset)}
       end
     end)
   end
@@ -944,6 +944,12 @@ defmodule Ecto.Repo.Schema do
 
   defp put_repo_and_action(changeset, action, repo, {_adapter_meta, opts}),
     do: %{changeset | action: action, repo: repo, repo_opts: opts}
+
+  # This assumes only optimistic_lock populates changeset.filters and that
+  # its values are the original lock values, before prepare_changes increments them.
+  defp restore_lock_fields(changeset) do
+    Changeset.change(changeset, changeset.filters)
+  end
 
   defp run_prepare(changeset, prepare) do
     Enum.reduce(Enum.reverse(prepare), changeset, fn fun, acc ->
@@ -1317,7 +1323,7 @@ defmodule Ecto.Repo.Schema do
 
       {:error, changes} ->
         changes = Map.merge(user_changeset.changes, changes)
-        {:error, %{user_changeset | changes: changes, valid?: false}}
+        {:error, restore_lock_fields(%{user_changeset | changes: changes, valid?: false})}
     end
   end
 
