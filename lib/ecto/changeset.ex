@@ -655,7 +655,7 @@ defmodule Ecto.Changeset do
       iex> changeset = cast(post, %{title: "Hello"}, [:title])
       iex> new_changeset = cast(changeset, %{title: "Foo", body: "World"}, [:body])
       iex> new_changeset.params
-      %{"title" => "Hello", "body" => "World"}
+      %{"title" => "Foo", "body" => "World"}
 
   Or creating a changeset from a simple map with types:
 
@@ -697,16 +697,16 @@ defmodule Ecto.Changeset do
       iex> changeset.errors
       [
         title: {"must be a string", [type: :string, validation: :cast]},
-        body: {"is_invalid", [type: :string, validation: :cast]}
+        body: {"is invalid", [type: :string, validation: :cast]}
       ]
 
       # Using field type
       iex> params = %{title: 1, body: 2}
       iex> custom_errors = [string: "must be a string"]
       iex> msg_func = fn _field, meta ->
-      ...    type = meta[:type]
-      ...    custom_errors[type]
-      ...  end
+      ...>   type = meta[:type]
+      ...>   custom_errors[type]
+      ...> end
       iex> changeset = cast(post, params, [:title, :body], message: msg_func)
       iex> changeset.errors
       [
