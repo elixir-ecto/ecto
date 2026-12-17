@@ -2357,7 +2357,7 @@ defmodule Ecto.Changeset do
       iex> apply_action!(changeset, :update)
       %Post{author: "bar", title: "foo"}
 
-      iex> changeset = change(%Post{author: "bar"}, %{title: :bad})
+      iex> changeset = cast(%Post{author: "bar"}, %{title: :bad}, [:title])
       iex> apply_action!(changeset, :update)
       ** (Ecto.InvalidChangesetError) could not perform update because changeset is invalid.
 
