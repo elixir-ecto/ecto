@@ -289,6 +289,18 @@ defmodule Ecto.UUID do
   @sub_ms_mask @sub_ms_values - 1
   # The number of nanoseconds in a millisecond.
   @ns_per_ms 1_000_000
+  # A fixed point in the past (2026-01-01T00:00:00Z) in nanoseconds, aligned
+  # to a millisecond. The current time in nanoseconds is a bignum, so we do a
+  # single bignum operation (subtracting this base) and compute the timestamp
+  # from the delta, which stays a small integer for 2^59 nanoseconds (~18 years)
+  # after the base, i.e. until April 2044.
+  #
+  # The computed timestamp is the same for any millisecond-aligned base in
+  # the past, so this base should be updated in new releases. As of December
+  # 2026, we have ~17 years to do so. Even if it is not updated, the code stays
+  # correct, it only becomes slower.
+  @base_ns 1_767_225_600_000_000_000
+  @base_ts Bitwise.bsl(div(@base_ns, @ns_per_ms), @sub_ms_bits)
 
   defp bingenerate_v7(opts) do
     {precision, rest} = Keyword.pop(opts, :precision, :millisecond)
@@ -327,10 +339,10 @@ defmodule Ecto.UUID do
   end
 
   defp current_monotonic_ts do
-    ns = System.system_time(:nanosecond)
-    milliseconds = div(ns, @ns_per_ms)
-    sub_ms = div(rem(ns, @ns_per_ms) * @sub_ms_values, @ns_per_ms)
-    Bitwise.bsl(milliseconds, @sub_ms_bits) + sub_ms
+    delta = System.system_time(:nanosecond) - @base_ns
+    milliseconds = div(delta, @ns_per_ms)
+    sub_ms = div(rem(delta, @ns_per_ms) * @sub_ms_values, @ns_per_ms)
+    @base_ts + Bitwise.bsl(milliseconds, @sub_ms_bits) + sub_ms
   end
 
   defp compare_exchange(timestamp_ref, previous_ts, new_ts) do
