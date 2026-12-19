@@ -281,15 +281,14 @@ defmodule Ecto.UUID do
   end
 
   # The bits available for sub-millisecond fractions when using increased clock
-  # precision for monotonicity (based on nanoseconds).
-  @ns_sub_ms_bits 12
+  # precision for monotonicity.
+  @sub_ms_bits 12
   # The number of values that can be represented in the bit space (2^12).
-  @ns_possible_values Bitwise.bsl(1, @ns_sub_ms_bits)
+  @sub_ms_values Bitwise.bsl(1, @sub_ms_bits)
+  # Mask for extracting the sub-millisecond bits.
+  @sub_ms_mask @sub_ms_values - 1
   # The number of nanoseconds in a millisecond.
   @ns_per_ms 1_000_000
-  # The minimum step when using increased clock precision with fractional
-  # milliseconds based on nanoseconds.
-  @ns_minimal_step div(@ns_per_ms, @ns_possible_values)
 
   defp bingenerate_v7(opts) do
     {precision, rest} = Keyword.pop(opts, :precision, :millisecond)
@@ -303,10 +302,8 @@ defmodule Ecto.UUID do
 
       :monotonic ->
         timestamp = next_ascending()
-        milliseconds = div(timestamp, @ns_per_ms)
-
-        clock_precision =
-          (rem(timestamp, @ns_per_ms) * @ns_possible_values) |> div(@ns_per_ms)
+        milliseconds = Bitwise.bsr(timestamp, @sub_ms_bits)
+        clock_precision = Bitwise.band(timestamp, @sub_ms_mask)
 
         <<_::2, rand_b::62>> = :crypto.strong_rand_bytes(8)
         <<milliseconds::48, @version_7::4, clock_precision::12, @variant::2, rand_b::62>>
@@ -318,26 +315,31 @@ defmodule Ecto.UUID do
 
   defp next_ascending do
     timestamp_ref =
-      :persistent_term.get({__MODULE__, :nanosecond}, nil) || raise "Ecto has not been started"
+      :persistent_term.get({__MODULE__, :monotonic}, nil) || raise "Ecto has not been started"
 
     previous_ts = :atomics.get(timestamp_ref, 1)
-    min_step_ts = previous_ts + @ns_minimal_step
-    current_ts = System.system_time(:nanosecond)
+    current_ts = current_monotonic_ts()
 
-    # If the current timestamp is not at least the minimal step greater than the
-    # previous step, then we make it so.
-    new_ts = max(current_ts, min_step_ts)
+    # Ensure the 60-bit (48-bit ms + 12-bit sub-ms) timestamp strictly increases.
+    new_ts = max(current_ts, previous_ts + 1)
 
     compare_exchange(timestamp_ref, previous_ts, new_ts)
+  end
+
+  defp current_monotonic_ts do
+    ns = System.system_time(:nanosecond)
+    milliseconds = div(ns, @ns_per_ms)
+    sub_ms = div(rem(ns, @ns_per_ms) * @sub_ms_values, @ns_per_ms)
+    Bitwise.bsl(milliseconds, @sub_ms_bits) + sub_ms
   end
 
   defp compare_exchange(timestamp_ref, previous_ts, new_ts) do
     case :atomics.compare_exchange(timestamp_ref, 1, previous_ts, new_ts) do
       # If the new value was written, then we return it.
       :ok -> new_ts
-      # Otherwise, the atomic value has changed in the meantime. We add the
-      # minimal step value to that and try again.
-      updated_ts -> compare_exchange(timestamp_ref, updated_ts, updated_ts + @ns_minimal_step)
+      # Otherwise, the atomic value has changed in the meantime. Advance past it
+      # while keeping the wall-clock timestamp if it is already ahead.
+      updated_ts -> compare_exchange(timestamp_ref, updated_ts, max(new_ts, updated_ts + 1))
     end
   end
 
