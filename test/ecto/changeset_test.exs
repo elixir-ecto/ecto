@@ -97,6 +97,7 @@ defmodule Ecto.ChangesetTest do
       field :permalink, :string, source: :url
       belongs_to :category, Ecto.ChangesetTest.Category, references: :category_id, source: :cat_id
       has_many :comments, Ecto.ChangesetTest.Comment, on_replace: :delete
+      has_many :delete_if_exists_comments, Ecto.ChangesetTest.Comment, on_replace: :delete_if_exists
       has_one :comment, Ecto.ChangesetTest.Comment
       has_one :deletable_comment, Ecto.ChangesetTest.Comment, on_replace: :delete
       has_one :nilify_comment, Ecto.ChangesetTest.Comment, on_replace: :nilify
@@ -1004,6 +1005,35 @@ defmodule Ecto.ChangesetTest do
     ordered_cs = reorder_assoc(cs, :comments)
     assert Enum.map(cs.changes.comments, & &1.action) == [:replace, :insert, :update]
     assert Enum.map(ordered_cs.changes.comments, & &1.action) == [:replace, :update, :insert]
+  end
+
+  test "reorder_assoc/2 sorts actions with on_replace: :delete_if_exists" do
+    cs =
+      %Post{
+        delete_if_exists_comments: [
+          %Comment{id: 1, post_id: 1},
+          %Comment{id: 2, post_id: 1}
+        ]
+      }
+      |> change()
+      |> put_assoc(:delete_if_exists_comments, [
+        %Comment{id: 3, post_id: 2},
+        %Comment{id: 2, post_id: 2}
+      ])
+
+    ordered_cs = reorder_assoc(cs, :delete_if_exists_comments)
+
+    assert Enum.map(cs.changes.delete_if_exists_comments, & &1.action) == [
+             :replace,
+             :insert,
+             :update
+           ]
+
+    assert Enum.map(ordered_cs.changes.delete_if_exists_comments, & &1.action) == [
+             :replace,
+             :update,
+             :insert
+           ]
   end
 
   test "reorder_assoc/3 accepts custom sort" do
