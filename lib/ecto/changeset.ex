@@ -1241,11 +1241,11 @@ defmodule Ecto.Changeset do
   See `reorder_assoc/3` if you would like to use a custom sorting function.
 
   ## Example
-      iex> # assume `:comments` association has `on_replace: delete`
+      iex> # assume `:comments` association has `on_replace: :delete`
       iex> cs = %Post{comments: [%Comment{id: 1, body: "hello"}, %Comment{id: 2, body: "bye"}]}
       ...> |> change()
       ...> |> put_assoc(:comments, [%Comment{id: 3, body: ""}, %Comment{id: 2, body: "hello"}])
-      ...> |> reorder_assoc(:comments, sort_fn)
+      ...> |> reorder_assoc(:comments)
       iex> cs.changes.comments
       [%Ecto.Changeset{data: %Comment{id: 1}}, %Ecto.Changeset{data: %Comment{id: 2}}, %Ecto.Changeset{data: %Comment{id: 3}}]
   """
@@ -1266,11 +1266,11 @@ defmodule Ecto.Changeset do
 
   ## Example
 
-      iex> sort_fn = cs1, _cs2 ->
+      iex> sort_fn = fn cs1, _cs2 ->
       ...>   # ensure inserts come first
       ...>   case cs1.action do
       ...>     :insert -> true
-      ...>      _ -> false
+      ...>     _ -> false
       ...>   end
       ...> end
       iex> cs = %Post{comments: [%Comment{id: 1, body: "hello"}]}
@@ -1278,7 +1278,7 @@ defmodule Ecto.Changeset do
       ...> |> put_assoc(:comments, [%Comment{id: 2, body: "hello"}, %Comment{id: 1, body: ""}])
       ...> |> reorder_assoc(:comments, sort_fn)
       iex> cs.changes.comments
-      [%Ecto.Changeset{data: %Comment{id: 1}}, %Ecto.Changeset{data: %Comment{id: 2}}]
+      [%Ecto.Changeset{data: %Comment{id: 2}}, %Ecto.Changeset{data: %Comment{id: 1}}]
   """
   @spec reorder_assoc(t(d), atom(), (t, t -> boolean())) :: t(d) when d: var
   def reorder_assoc(%Changeset{} = changeset, name, sort_fn)
@@ -1311,7 +1311,7 @@ defmodule Ecto.Changeset do
   defp action_sort_rank(action, refl) do
     case action do
       :delete -> 0
-      :replace when refl.on_replace == :delete -> 0
+      :replace when refl.on_replace in [:delete, :delete_if_exists] -> 0
       :update -> 1
       :replace when refl.on_replace == :nilify -> 1
       :insert -> 2
