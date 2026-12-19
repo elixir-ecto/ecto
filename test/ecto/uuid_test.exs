@@ -124,6 +124,45 @@ defmodule Ecto.UUIDTest do
     assert uuids == Enum.sort(uuids)
   end
 
+  test "bingenerate v7 with precision: :monotonic strictly increases timestamp and sub-millisecond bits" do
+    prefixes =
+      for _ <- 1..20_000 do
+        <<milliseconds::48, 7::4, clock_precision::12, _::64>> =
+          Ecto.UUID.bingenerate(version: 7, precision: :monotonic)
+
+        {milliseconds, clock_precision}
+      end
+
+    for [{ms1, cp1}, {ms2, cp2}] <- Enum.chunk_every(prefixes, 2, 1, :discard) do
+      assert {ms1, cp1} < {ms2, cp2}
+    end
+  end
+
+  test "bingenerate v7 with precision: :monotonic is strictly monotonic across concurrent callers" do
+    results =
+      1..8
+      |> Enum.map(fn _ ->
+        Task.async(fn ->
+          for _ <- 1..2_000 do
+            <<milliseconds::48, 7::4, clock_precision::12, _::64>> =
+              Ecto.UUID.bingenerate(version: 7, precision: :monotonic)
+
+            {milliseconds, clock_precision}
+          end
+        end)
+      end)
+      |> Task.await_many()
+
+    for prefixes <- results do
+      for [{ms1, cp1}, {ms2, cp2}] <- Enum.chunk_every(prefixes, 2, 1, :discard) do
+        assert {ms1, cp1} < {ms2, cp2}
+      end
+    end
+
+    all_prefixes = List.flatten(results)
+    assert MapSet.size(MapSet.new(all_prefixes)) == 16_000
+  end
+
   test "generate v7 with invalid precision raises an ArgumentError" do
     assert_raise ArgumentError, ~r/unsupported precision/, fn ->
       Ecto.UUID.generate(version: 7, precision: :foo)
