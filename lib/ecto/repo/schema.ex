@@ -407,11 +407,8 @@ defmodule Ecto.Repo.Schema do
     {fields, header}
   end
 
-  defp autogenerate_id({key, source, type}, fields, header, adapter) do
-    case :lists.keyfind(key, 1, fields) do
-      {^key, _, _} ->
-        {fields, header}
-
+  defp autogenerate_id({_key, source, type}, fields, header, adapter) do
+    case :lists.keyfind(source, 1, fields) do
       false ->
         if dump_value = Ecto.Type.adapter_autogenerate(adapter, type) do
           {:ok, cast_value} = Ecto.Type.adapter_load(adapter, type, dump_value)
@@ -419,6 +416,9 @@ defmodule Ecto.Repo.Schema do
         else
           {fields, header}
         end
+
+      _ ->
+        {fields, header}
     end
   end
 
