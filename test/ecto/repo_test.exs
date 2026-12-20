@@ -82,6 +82,16 @@ defmodule Ecto.RepoTest do
     end
   end
 
+  defmodule MySchemaWithOverlappingSource do
+    use Ecto.Schema
+
+    @primary_key false
+    schema "my_schema_with_overlapping_source" do
+      field :a, :string, source: :b
+      field :b, :string, source: :c
+    end
+  end
+
   defmodule MySchemaWithPrefix do
     use Ecto.Schema
 
@@ -2320,6 +2330,49 @@ defmodule Ecto.RepoTest do
       fields = [:map, :array, :z, :yyy, :x]
       TestRepo.insert(%MySchema{id: 1}, on_conflict: :replace_all, conflict_target: [:id])
       assert_received {:insert, %{source: "my_schema", on_conflict: {^fields, [], [:id]}}}
+    end
+
+    test "excludes conflict target with custom source from :replace_all" do
+      fields = [:map, :array, :z, :x, :id]
+      TestRepo.insert(%MySchema{id: 1}, on_conflict: :replace_all, conflict_target: [:y])
+      assert_received {:insert, %{source: "my_schema", on_conflict: {^fields, [], [:yyy]}}}
+    end
+
+    test "excludes conflict target with custom source from :replace_all_except" do
+      fields = [:map, :z, :x, :id]
+
+      TestRepo.insert(%MySchema{id: 1},
+        on_conflict: {:replace_all_except, [:array]},
+        conflict_target: [:y]
+      )
+
+      assert_received {:insert, %{source: "my_schema", on_conflict: {^fields, [], [:yyy]}}}
+    end
+
+    test "excludes conflict target source without dropping another field sharing its name" do
+      TestRepo.insert(%MySchemaWithOverlappingSource{a: "1", b: "2"},
+        on_conflict: :replace_all,
+        conflict_target: [:a]
+      )
+
+      assert_received {:insert,
+                       %{
+                         source: "my_schema_with_overlapping_source",
+                         on_conflict: {[:c], [], [:b]}
+                       }}
+
+      TestRepo.insert_all(
+        MySchemaWithOverlappingSource,
+        [%{a: "1", b: "2"}],
+        on_conflict: :replace_all,
+        conflict_target: [:a]
+      )
+
+      assert_received {:insert_all,
+                       %{
+                         source: "my_schema_with_overlapping_source",
+                         on_conflict: {[:c], [], [:b]}
+                       }, _rows}
     end
 
     test "includes conflict target in :replace_all when replace_changed is false" do

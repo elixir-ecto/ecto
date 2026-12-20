@@ -1029,16 +1029,16 @@ defmodule Ecto.Repo.Schema do
         # Remove the conflict targets from the replacing fields
         # since the values don't change and this allows postgres to
         # possibly perform a HOT optimization: https://www.postgresql.org/docs/current/storage-hot.html
-        to_remove = if replace_changed?, do: List.wrap(conflict_target), else: []
-        replace = replace_all_fields!(:replace_all, schema, to_remove)
+        targets_to_remove = if replace_changed?, do: List.wrap(conflict_target), else: []
+        replace = replace_all_fields!(:replace_all, schema, [], targets_to_remove)
 
         if replace == [], do: raise(ArgumentError, "empty list of fields to update, use the `:replace` option instead")
 
         {{replace, [], conflict_target}, []}
 
       {:replace_all_except, fields} ->
-        to_remove = if replace_changed?, do: List.wrap(conflict_target) ++ fields, else: fields
-        replace = replace_all_fields!(:replace_all_except, schema, to_remove)
+        targets_to_remove = if replace_changed?, do: List.wrap(conflict_target), else: []
+        replace = replace_all_fields!(:replace_all_except, schema, fields, targets_to_remove)
 
         if replace == [], do: raise(ArgumentError, "empty list of fields to update, use the `:replace` option instead")
 
@@ -1072,13 +1072,14 @@ defmodule Ecto.Repo.Schema do
     end)
   end
 
-  defp replace_all_fields!(kind, nil, _to_remove) do
+  defp replace_all_fields!(kind, nil, _fields_to_remove, _targets_to_remove) do
     raise ArgumentError, "cannot use #{inspect(kind)} on operations without a schema"
   end
 
-  defp replace_all_fields!(_kind, schema, to_remove) do
+  defp replace_all_fields!(_kind, schema, fields_to_remove, targets_to_remove) do
     {updatable_fields, _} = schema.__schema__(:updatable_fields)
-    Enum.map(updatable_fields -- to_remove, &field_source!(schema, &1))
+    sources = Enum.map(updatable_fields -- fields_to_remove, &field_source!(schema, &1))
+    sources -- targets_to_remove
   end
 
   defp field_source!(schema, field) do
