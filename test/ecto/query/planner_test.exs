@@ -1117,6 +1117,34 @@ defmodule Ecto.Query.PlannerTest do
              ]
   end
 
+  test "plan: subquery as a map value in the select of a subquery source" do
+    count = from(c in Comment, where: c.text == ^"hello", select: count())
+    inner = from(p in Post, select: %{title: p.title, comment_count: subquery(count)})
+
+    {query, cast_params, dump_params, _select} =
+      from(q in subquery(inner)) |> normalize_with_params()
+
+    assert cast_params == ["hello"]
+    assert dump_params == ["hello"]
+
+    assert [
+             {{:., _, [{:&, [], [0]}, :title]}, [], []},
+             {{:., _, [{:&, [], [0]}, :comment_count]}, [], []}
+           ] = query.select.fields
+
+    %{source: %{query: inner_query}} = query.from
+    assert [title: _, comment_count: %Ecto.SubQuery{}] = inner_query.select.fields
+  end
+
+  test "plan: subquery as a map value in the select of a CTE" do
+    count = from(c in Comment, select: count())
+    cte = from(p in Post, select: %{comment_count: subquery(count)})
+
+    query = Post |> with_cte("cte", as: ^cte) |> normalize()
+    assert %{queries: [{"cte", _, cte_query}]} = query.with_ctes
+    assert [comment_count: %Ecto.SubQuery{}] = cte_query.select.fields
+  end
+
   test "plan: tuple source with fragment" do
     query =
       from f1 in {fragment("? as num", ^0), Barebone},
