@@ -589,6 +589,8 @@ defmodule Ecto.Query.Planner do
     end)
   end
 
+  # A subquery used as a select expression, to be planned later
+  defp valid_subquery_value?({:subquery, i}) when is_integer(i), do: true
   defp valid_subquery_value?({_, _}), do: false
   defp valid_subquery_value?(args) when is_list(args), do: false
 
