@@ -3028,6 +3028,34 @@ defmodule Ecto.Query.PlannerTest do
            ] = query.select.fields
   end
 
+  test "normalize: select with subquery returning multiple fields" do
+    message = ~r"subquery must return a single field in order to be used in select"
+
+    assert_raise Ecto.QueryError, message, fn ->
+      subquery = select(Comment, [c], {c.id, c.text})
+      from(p in Post, select: %{title: p.title, comments: subquery(subquery)}) |> normalize()
+    end
+
+    assert_raise Ecto.QueryError, message, fn ->
+      from(p in Post, select: %{title: p.title, comments: subquery(Comment)}) |> normalize()
+    end
+
+    assert_raise Ecto.SubQueryError, message, fn ->
+      subquery = select(Comment, [c], {c.id, c.text})
+      inner = from(p in Post, select: %{title: p.title, comments: subquery(subquery)})
+      from(q in subquery(inner)) |> normalize()
+    end
+
+    # Subqueries inside other expressions, such as fragments, are not validated
+    subquery = select(Comment, [c], {c.id, c.text})
+
+    query =
+      from(p in Post, select: %{exists: fragment("EXISTS ?", subquery(subquery))})
+      |> normalize()
+
+    assert [{:fragment, _, _}] = query.select.fields
+  end
+
   test "normalize: windows" do
     assert_raise Ecto.QueryError, ~r"unknown window :v given to over/2", fn ->
       Comment

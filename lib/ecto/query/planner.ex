@@ -2239,9 +2239,32 @@ defmodule Ecto.Query.Planner do
     {type, [{name, select_expr} | fields], from}
   end
 
+  defp collect_fields(
+         %Ecto.SubQuery{select: select} = expr,
+         fields,
+         from,
+         query,
+         _take,
+         _keep_literals?,
+         _drop
+       ) do
+    if single_field_subquery?(select) do
+      {{:value, :any}, [expr | fields], from}
+    else
+      error!(query, "subquery must return a single field in order to be used in select")
+    end
+  end
+
   defp collect_fields(expr, fields, from, _query, _take, _keep_literals?, _drop) do
     {{:value, :any}, [expr | fields], from}
   end
+
+  # Non-map selects, such as tuples, are wrapped as `%{result: expr}`,
+  # so we also need to check the field holds a single value
+  defp single_field_subquery?({:map, [{_, {:value, _}}]}), do: true
+  defp single_field_subquery?({:struct, _, [{_, {:value, _}}]}), do: true
+  defp single_field_subquery?({:source, _, _, [_]}), do: true
+  defp single_field_subquery?(_), do: false
 
   defp collect_kv([{key, value} | elems], fields, from, query, take, keep_literals?, acc) do
     {key, fields, from} = collect_fields(key, fields, from, query, take, keep_literals?, %{})
