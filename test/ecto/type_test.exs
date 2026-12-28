@@ -393,6 +393,20 @@ defmodule Ecto.TypeTest do
     zone_abbr: "CEST"
   }
 
+  describe "float" do
+    test "cast" do
+      assert Ecto.Type.cast(:float, 42) == {:ok, 42.0}
+      assert Ecto.Type.cast(:float, Integer.pow(10, 400)) == :error
+      assert Ecto.Type.cast(:float, -Integer.pow(10, 400)) == :error
+      assert Ecto.Type.cast({:array, :float}, [1, Integer.pow(10, 400)]) == :error
+    end
+
+    test "load" do
+      assert Ecto.Type.load(:float, 42) == {:ok, 42.0}
+      assert Ecto.Type.load(:float, Integer.pow(10, 400)) == :error
+    end
+  end
+
   describe "date" do
     test "cast" do
       assert Ecto.Type.cast(:date, @date) == {:ok, @date}

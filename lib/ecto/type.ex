@@ -683,7 +683,7 @@ defmodule Ecto.Type do
   def load(mod, value, _loader), do: mod.load(value)
 
   defp load_float(term) when is_float(term), do: {:ok, term}
-  defp load_float(term) when is_integer(term), do: {:ok, :erlang.float(term)}
+  defp load_float(term) when is_integer(term), do: integer_to_float(term)
   defp load_float(_), do: :error
 
   defp load_time(%Time{} = time), do: {:ok, truncate_usec(time)}
@@ -904,8 +904,16 @@ defmodule Ecto.Type do
   end
 
   defp cast_float(term) when is_float(term), do: {:ok, term}
-  defp cast_float(term) when is_integer(term), do: {:ok, :erlang.float(term)}
+  defp cast_float(term) when is_integer(term), do: integer_to_float(term)
   defp cast_float(_), do: :error
+
+  # Integers too large to be represented as a float are invalid values,
+  # just like float strings that overflow (such as "1e400").
+  defp integer_to_float(term) do
+    {:ok, :erlang.float(term)}
+  rescue
+    ArgumentError -> :error
+  end
 
   defp cast_decimal(term) when is_binary(term) do
     case Decimal.parse(term) do
