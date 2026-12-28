@@ -139,7 +139,7 @@ defimpl Inspect, for: Ecto.Query do
     order_bys = kw_exprs(:order_by, query.order_bys, names)
     updates = kw_exprs(:update, query.updates, names)
 
-    lock = kw_inspect(:lock, query.lock)
+    lock = lock(query.lock, names)
     offset = kw_expr(:offset, query.offset, names)
     select = kw_expr(:select, query.select, names)
     distinct = kw_expr(:distinct, query.distinct, names)
@@ -249,6 +249,9 @@ defimpl Inspect, for: Ecto.Query do
   defp limit(%LimitExpr{with_ties: with_ties} = limit, names) do
     [{:limit, expr(limit, names)}] ++ kw_inspect(:with_ties, with_ties)
   end
+
+  defp lock(nil, _names), do: []
+  defp lock(lock, names), do: [lock: expr(lock, names, %{})]
 
   defp bool_exprs(keys, exprs, names) do
     Enum.map(exprs, fn %{expr: expr, op: op} = part ->

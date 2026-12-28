@@ -311,6 +311,9 @@ defmodule Ecto.Query.InspectTest do
   test "lock" do
     assert i(from(x in Post, lock: "FOOBAR")) ==
              ~s{from p0 in Inspect.Post, lock: "FOOBAR"}
+
+    assert i(from(x in Post, lock: fragment("FOR UPDATE OF ? NOWAIT", x))) ==
+             ~s{from p0 in Inspect.Post, lock: fragment("FOR UPDATE OF ? NOWAIT", p0)}
   end
 
   test "preload" do
