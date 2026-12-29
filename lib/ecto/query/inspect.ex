@@ -10,7 +10,7 @@ defimpl Inspect, for: Ecto.Query.DynamicExpr do
       dynamic |> nested_bindings() |> Enum.map(&split_binding/1) |> :lists.unzip3()
 
     named = named |> Enum.concat() |> Enum.uniq_by(fn {as, _} -> as end)
-    binding = longest(first) ++ longest(last) ++ named
+    binding = merge_first(first) ++ merge_last(last) ++ named
     {binding, _} = Enum.map_reduce(binding, [], &unique_name/2)
     {query, names} = query_and_names(binding)
 
@@ -54,7 +54,25 @@ defimpl Inspect, for: Ecto.Query.DynamicExpr do
     {first, last, named}
   end
 
-  defp longest(lists), do: Enum.max_by(lists, &length/1)
+  # Merges positional bindings slot by slot, keeping the first name that is not `_`
+  defp merge_first(lists), do: Enum.reduce(lists, [], &merge_vars(&2, &1))
+
+  # Bindings after `...` are merged slot by slot from the end
+  defp merge_last(lists) do
+    case for [{:..., _, _} = dots | vars] <- lists, do: {dots, Enum.reverse(vars)} do
+      [] ->
+        []
+
+      [{dots, _} | _] = lists ->
+        vars = lists |> Enum.map(&elem(&1, 1)) |> merge_first()
+        [dots | Enum.reverse(vars)]
+    end
+  end
+
+  defp merge_vars([{:_, _, _} | left], [var | right]), do: [var | merge_vars(left, right)]
+  defp merge_vars([var | left], [_ | right]), do: [var | merge_vars(left, right)]
+  defp merge_vars(left, []), do: left
+  defp merge_vars([], right), do: right
 
   # Different bindings may have the same name in different dynamics
   defp unique_name({as, {_, _, _} = var}, taken) do
