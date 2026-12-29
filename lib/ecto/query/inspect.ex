@@ -396,12 +396,15 @@ defimpl Inspect, for: Ecto.Query do
   end
 
   defp unmerge_fragments([{:raw, s}, {:expr, v} | t], frag, args) do
-    unmerge_fragments(t, frag <> s <> "?", [v | args])
+    unmerge_fragments(t, frag <> escape_fragment(s) <> "?", [v | args])
   end
 
   defp unmerge_fragments([{:raw, s}], frag, args) do
-    [frag <> s | Enum.reverse(args)]
+    [frag <> escape_fragment(s) | Enum.reverse(args)]
   end
+
+  # Unescaped question marks are parsed as arguments
+  defp escape_fragment(s), do: String.replace(s, "?", "\\?")
 
   defp join_qual(:inner), do: :join
   defp join_qual(:inner_lateral), do: :inner_lateral_join
