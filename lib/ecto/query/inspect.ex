@@ -6,33 +6,16 @@ alias Ecto.Query.{BooleanExpr, DynamicExpr, JoinExpr, WithExpr, LimitExpr}
 defimpl Inspect, for: Ecto.Query.DynamicExpr do
   def inspect(%DynamicExpr{fun: fun, binding: binding} = dynamic, opts)
       when is_function(fun, 1) and is_list(binding) do
-    binding =
-      Enum.map(binding, fn
-        {{:^, _, [as]}, bind} when is_atom(as) -> {as, bind}
-        other -> other
-      end)
+    {first, last, named} =
+      dynamic |> nested_bindings() |> Enum.map(&split_binding/1) |> :lists.unzip3()
 
-    dynamic = %{dynamic | binding: binding}
+    named = named |> Enum.concat() |> Enum.uniq_by(fn {as, _} -> as end)
+    binding = longest(first) ++ longest(last) ++ named
+    {binding, _} = Enum.map_reduce(binding, [], &unique_name/2)
+    {query, names} = query_and_names(binding)
 
-    joins =
-      binding
-      |> Enum.drop(1)
-      |> Enum.with_index()
-      |> Enum.map(&%JoinExpr{ix: &1})
-
-    aliases =
-      for {{as, _}, ix} when is_atom(as) <- Enum.with_index(binding), into: %{}, do: {as, ix}
-
-    query = %Ecto.Query{joins: joins, aliases: aliases}
-
-    {expr, binding, params, subqueries, _, _} =
+    {expr, _, params, subqueries, _, _} =
       Ecto.Query.Builder.Dynamic.fully_expand(query, dynamic)
-
-    names =
-      Enum.map(binding, fn
-        {_, {name, _, _}} -> name
-        {name, _, _} -> name
-      end)
 
     query_expr = %{expr: expr, params: params, subqueries: subqueries}
     inspected = Inspect.Ecto.Query.expr(expr, List.to_tuple(names), query_expr)
@@ -40,6 +23,49 @@ defimpl Inspect, for: Ecto.Query.DynamicExpr do
     container_doc("dynamic(", [Macro.to_string(binding), inspected], ")", opts, fn str, _ ->
       str
     end)
+  end
+
+  # The binding lists of the dynamic and of all dynamics interpolated in it
+  defp nested_bindings(%{fun: fun, binding: binding}) do
+    binding =
+      Enum.map(binding, fn
+        {{:^, _, [as]}, bind} when is_atom(as) -> {as, bind}
+        other -> other
+      end)
+
+    {query, _} = query_and_names(binding)
+    {_, params, _, _} = fun.(query)
+    nested = for {%DynamicExpr{} = dynamic, _} <- params, do: nested_bindings(dynamic)
+    [binding | Enum.concat(nested)]
+  end
+
+  # Bindings from `...` on are counted from the end, so named ones go before them
+  defp query_and_names(binding) do
+    {first, last, named} = split_binding(binding)
+    vars = first ++ Enum.map(named, &elem(&1, 1)) ++ last
+    joins = List.duplicate(%JoinExpr{}, max(length(vars) - 1, 0))
+    aliases = for {{as, _}, ix} <- Enum.with_index(named, length(first)), into: %{}, do: {as, ix}
+    {%Ecto.Query{joins: joins, aliases: aliases}, Enum.map(vars, &elem(&1, 0))}
+  end
+
+  defp split_binding(binding) do
+    {named, positional} = Enum.split_with(binding, &match?({_, {_, _, _}}, &1))
+    {first, last} = Enum.split_while(positional, &(not match?({:..., _, _}, &1)))
+    {first, last, named}
+  end
+
+  defp longest(lists), do: Enum.max_by(lists, &length/1)
+
+  # Different bindings may have the same name in different dynamics
+  defp unique_name({as, {_, _, _} = var}, taken) do
+    {var, taken} = unique_name(var, taken)
+    {{as, var}, taken}
+  end
+
+  defp unique_name({name, meta, context}, taken) do
+    if name != :_ and name in taken,
+      do: unique_name({:"#{name}1", meta, context}, taken),
+      else: {{name, meta, context}, [name | taken]}
   end
 end
 
