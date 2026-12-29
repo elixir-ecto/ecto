@@ -351,6 +351,19 @@ defmodule Ecto.Query.InspectTest do
     assert i(from(x in Post, where: fragment("? \\? 'foobar'", x.id))) ==
              ~S{from p0 in Inspect.Post, where: fragment("? \\? 'foobar'", p0.id)}
 
+    assert i(from(x in Post, where: fragment("? in (?)", x.id, splice(^[1, 2, 3])))) ==
+             ~s{from p0 in Inspect.Post, where: fragment("? in (?,?,?)", p0.id, ^1, ^2, ^3)}
+
+    assert i(from(x in Post, where: fragment("? in (?)", x.id, splice(^[])))) ==
+             ~s{from p0 in Inspect.Post, where: fragment("? in ()", p0.id)}
+
+    assert i(
+             from(x in Post,
+               where: fragment("? in (?, ?)", x.id, splice([constant(^1), splice(^[2, 3])]), ^4)
+             )
+           ) ==
+             ~s{from p0 in Inspect.Post, where: fragment("? in (?,?,?, ?)", p0.id, constant(^1), ^2, ^3, ^4)}
+
     assert i(from(x in fragment("SELECT ? as title", ^value))) ==
              ~s{from f0 in fragment("SELECT ? as title", ^"foobar")}
 
