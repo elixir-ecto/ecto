@@ -64,6 +64,27 @@ defmodule Ecto.Query.InspectTest do
              "dynamic([o, b], o.type == ^2 and (b.user_id == ^1 or b.user_id in subquery(#Ecto.Query<from p0 in Inspect.Post>)))"
   end
 
+  test "dynamic with different bindings in nested dynamics" do
+    positional = dynamic([p], p.foo == ^1)
+    named = dynamic([comments: c], c.bar == ^2)
+
+    assert inspect(dynamic([comments: c], ^positional and c.bar == ^2)) ==
+             "dynamic([p, comments: c], p.foo == ^1 and c.bar == ^2)"
+
+    assert inspect(dynamic([p], ^named and p.foo == ^1)) ==
+             "dynamic([p, comments: c], c.bar == ^2 and p.foo == ^1)"
+
+    assert inspect(dynamic([post: p], p.foo == ^1 and ^dynamic(^named or ^positional))) ==
+             "dynamic([p, post: p1, comments: c], p1.foo == ^1 and (c.bar == ^2 or p.foo == ^1))"
+
+    assert inspect(dynamic([p, ..., l], p.foo == l.foo and ^named)) ==
+             "dynamic([p, ..., l, comments: c], p.foo == l.foo and c.bar == ^2)"
+
+    # The same name for different bindings
+    assert inspect(dynamic([c], c.foo == ^1 and ^named)) ==
+             "dynamic([c, comments: c1], c.foo == ^1 and c1.bar == ^2)"
+  end
+
   test "invalid query" do
     assert i(select("posts", [a, b], {a.foo, b.bar})) ==
              "from p0 in \"posts\", select: {p0.foo, unknown_binding_1!.bar}"
