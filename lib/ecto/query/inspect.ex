@@ -21,9 +21,7 @@ defimpl Inspect, for: Ecto.Query.DynamicExpr do
       |> Enum.map(&%JoinExpr{ix: &1})
 
     aliases =
-      for({as, _} when is_atom(as) <- binding, do: as)
-      |> Enum.with_index()
-      |> Map.new()
+      for {{as, _}, ix} when is_atom(as) <- Enum.with_index(binding), into: %{}, do: {as, ix}
 
     query = %Ecto.Query{joins: joins, aliases: aliases}
 
