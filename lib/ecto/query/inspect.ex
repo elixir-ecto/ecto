@@ -325,15 +325,11 @@ defimpl Inspect, for: Ecto.Query do
 
   # Interpolated known value
   defp postwalk({:^, _, [ix]}, _, %{params: params}) do
-    value =
-      case is_list(params) and Enum.at(params, ix) do
-        # Wrap the head in a block so it is not treated as a charlist
-        {[head | tail], _type} -> [{:__block__, [], [head]} | tail]
-        {value, _type} -> value
-        _ -> {:..., [], nil}
-      end
-
-    {:^, [], [value]}
+    case is_list(params) and Enum.at(params, ix) do
+      {values, {:splice, _type}} -> {:splice, Enum.map(values, &interpolated/1)}
+      {value, _type} -> interpolated(value)
+      _ -> {:^, [], [{:..., [], nil}]}
+    end
   end
 
   # Types need to be converted back to AST for fields
@@ -368,6 +364,10 @@ defimpl Inspect, for: Ecto.Query do
     node
   end
 
+  # Wrap the head in a block so it is not treated as a charlist
+  defp interpolated([head | tail]), do: {:^, [], [[{:__block__, [], [head]} | tail]]}
+  defp interpolated(value), do: {:^, [], [value]}
+
   defp binding_to_expr(ix, names, part) do
     case part do
       %{take: %{^ix => {:any, fields}}} when ix == 0 ->
@@ -391,6 +391,19 @@ defimpl Inspect, for: Ecto.Query do
 
   defp type_to_expr(type, _names, _part) do
     type
+  end
+
+  # A spliced list has one comma-separated placeholder per element, all of them
+  # pointing to the whole list, so print it once and skip the other placeholders
+  defp unmerge_fragments([{:raw, s}, {:expr, {:splice, values}} | t], frag, args) do
+    marks = Enum.map_join(values, ",", fn _ -> "?" end)
+    t = Enum.drop(t, 2 * (length(values) - 1))
+    unmerge_fragments(t, frag <> escape_fragment(s) <> marks, Enum.reverse(values, args))
+  end
+
+  # An empty splice has no placeholder
+  defp unmerge_fragments([{:raw, s1}, {:raw, s2} | t], frag, args) do
+    unmerge_fragments([{:raw, s1 <> s2} | t], frag, args)
   end
 
   defp unmerge_fragments([{:raw, s}, {:expr, v} | t], frag, args) do
