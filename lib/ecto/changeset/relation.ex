@@ -638,7 +638,7 @@ defmodule Ecto.Changeset.Relation do
                 {Map.put(changes, field, change), errors}
 
               {:error, error} ->
-                {changes, [{field, error}]}
+                {changes, [{field, error} | errors]}
 
               # :ignore or ok with change == empty
               _ ->
