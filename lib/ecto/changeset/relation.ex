@@ -213,10 +213,11 @@ defmodule Ecto.Changeset.Relation do
      |> check_action!(allowed_actions)}
   end
 
-  defp do_change(_relation, %{__struct__: _} = struct, _current, allowed_actions, _idx) do
+  defp do_change(relation, %{__struct__: _} = struct, _current, allowed_actions, _idx) do
     {:ok,
      struct
      |> Ecto.Changeset.change()
+     |> assert_changeset_struct!(relation)
      |> put_new_action(:update)
      |> check_action!(allowed_actions)}
   end
