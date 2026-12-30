@@ -422,8 +422,14 @@ defmodule Ecto.UUID do
 
   @doc """
   Returns the version number for the UUID.
+
+  Raises `ArgumentError` for invalid UUIDs.
   """
   @spec version(binary()) :: 1..8
   def version(<<_::48, version::4, _::76>>), do: version
   def version(<<_::288>> = uuid), do: uuid |> dump!() |> version()
+
+  def version(uuid) do
+    raise ArgumentError, "cannot dump given UUID to binary: #{inspect(uuid)}"
+  end
 end

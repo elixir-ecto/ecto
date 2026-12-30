@@ -222,6 +222,14 @@ defmodule Ecto.UUIDTest do
     assert 8 = Ecto.UUID.version("10b0e08c-acaf-81c1-be47-8e84b7ea32ce")
   end
 
+  test "version raises ArgumentError on invalid UUID" do
+    for invalid <- ["short", <<1, 2, 3>>, nil, 123] do
+      assert_raise ArgumentError, ~r/cannot dump given UUID to binary/, fn ->
+        Ecto.UUID.version(invalid)
+      end
+    end
+  end
+
   defp uuidv7_now() do
     now = DateTime.utc_now() |> DateTime.truncate(:millisecond)
     timestamp = DateTime.to_unix(now, :millisecond)
