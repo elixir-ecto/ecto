@@ -97,6 +97,15 @@ defmodule Ecto.Repo.EmbeddedTest do
     assert changeset.errors == [embed: {"is invalid", type: :map}]
   end
 
+  test "keeps the errors of all invalid embeds from struct on insert" do
+    {:error, changeset} = TestRepo.insert(%MySchema{embed: 1, embeds: 2})
+
+    assert Enum.sort(changeset.errors) == [
+             embed: {"is invalid", type: :map},
+             embeds: {"is invalid", type: {:array, :map}}
+           ]
+  end
+
   test "raises on changesets in embeds from struct on insert" do
     message = ~r/expected :embed in Ecto.Repo.EmbeddedTest.MySchema to contain structs, got a changeset/
 
