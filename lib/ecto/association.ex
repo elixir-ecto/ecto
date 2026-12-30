@@ -560,6 +560,19 @@ defmodule Ecto.Association do
     do: changeset
 
   @doc """
+  Puts the prefix the parent is deleted from in an `:on_delete` query.
+
+  The `:prefix` option given to the repository has precedence over the prefix
+  in the parent metadata.
+  """
+  def put_on_delete_prefix(query, parent, {_adapter_meta, opts}) do
+    case Keyword.get(opts, :prefix, parent.__meta__.prefix) do
+      nil -> query
+      prefix -> Ecto.Query.put_query_prefix(query, prefix)
+    end
+  end
+
+  @doc """
   Performs the repository action in the related changeset,
   returning `{:ok, data}` or `{:error, changes}`.
   """
@@ -965,31 +978,26 @@ defmodule Ecto.Association.Has do
 
   @doc false
   def delete_all(refl, parent, repo_name, opts) do
-    if query = on_delete_query(refl, parent) do
+    if query = on_delete_query(refl, parent, opts) do
       Ecto.Repo.Queryable.delete_all(repo_name, query, opts)
     end
   end
 
   @doc false
   def nilify_all(%{related_key: related_key} = refl, parent, repo_name, opts) do
-    if query = on_delete_query(refl, parent) do
+    if query = on_delete_query(refl, parent, opts) do
       Ecto.Repo.Queryable.update_all(repo_name, query, [set: [{related_key, nil}]], opts)
     end
   end
 
   defp on_delete_query(
          %{owner_key: owner_key, related_key: related_key, queryable: queryable},
-         parent
+         parent,
+         opts
        ) do
     if value = Map.get(parent, owner_key) do
       query = from x in queryable, where: field(x, ^related_key) == ^value
-
-      parent
-      |> Ecto.get_meta(:prefix)
-      |> case do
-        nil -> query
-        prefix -> Ecto.Query.put_query_prefix(query, prefix)
-      end
+      Ecto.Association.put_on_delete_prefix(query, parent, opts)
     end
   end
 end
@@ -1696,6 +1704,7 @@ defmodule Ecto.Association.ManyToMany do
       query =
         from j in join_through, where: field(j, ^join_owner_key) == type(^value, ^owner_type)
 
+      query = Ecto.Association.put_on_delete_prefix(query, parent, opts)
       Ecto.Repo.Queryable.delete_all(repo_name, query, opts)
     end
   end

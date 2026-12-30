@@ -46,6 +46,22 @@ defmodule Ecto.Repo.ManyToManyTest do
     end
   end
 
+  defmodule MyOnDeleteSchema do
+    use Ecto.Schema
+
+    schema "my_schema" do
+      many_to_many :assocs, MyAssoc,
+        join_through: "schemas_assocs",
+        join_keys: [my_schema_id: :id, my_assoc_id: :id],
+        on_delete: :delete_all
+
+      many_to_many :schema_prefix_assocs, MyAssoc,
+        join_through: MySchemaPrefixAssoc,
+        join_keys: [my_schema_id: :id, my_assoc_id: :id],
+        on_delete: :delete_all
+    end
+  end
+
   defmodule MySchema do
     use Ecto.Schema
 
@@ -101,6 +117,39 @@ defmodule Ecto.Repo.ManyToManyTest do
     assert_received {:all, %Ecto.Query{joins: [_, %{on: %{expr: expr}}]}}
 
     assert "&0.id() == &2.my_assoc_id() and &2.public() == ^1" == Macro.to_string(expr)
+  end
+
+  test "on delete deletes join entries without prefix" do
+    TestRepo.delete!(%MyOnDeleteSchema{id: 1})
+
+    assert_received {:delete_all, %{prefix: nil, from: %{source: {"schemas_assocs", nil}}}}
+  end
+
+  test "on delete deletes join entries preserving parent schema prefix" do
+    %MyOnDeleteSchema{id: 1}
+    |> Ecto.put_meta(prefix: "prefix")
+    |> TestRepo.delete!()
+
+    assert_received {:delete, %{source: "my_schema", prefix: "prefix"}}
+    assert_received {:delete_all, %{prefix: "prefix", from: %{source: {"schemas_assocs", nil}}}}
+  end
+
+  test "on delete prefers the :prefix option over the parent schema prefix" do
+    %MyOnDeleteSchema{id: 1}
+    |> Ecto.put_meta(prefix: "prefix")
+    |> TestRepo.delete!(prefix: "other")
+
+    assert_received {:delete, %{source: "my_schema", prefix: "other"}}
+    assert_received {:delete_all, %{prefix: "other", from: %{source: {"schemas_assocs", nil}}}}
+  end
+
+  test "on delete preserves join table schema prefix" do
+    %MyOnDeleteSchema{id: 1}
+    |> Ecto.put_meta(prefix: "prefix")
+    |> TestRepo.delete!()
+
+    assert_received {:delete_all, %{sources: {{"schemas_prefix_assocs", _, prefix}}}}
+    assert prefix == "schema_assoc_prefix"
   end
 
   test "handles assocs on insert" do
