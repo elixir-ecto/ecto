@@ -1238,6 +1238,20 @@ defmodule Ecto.Changeset.HasAssocTest do
                  end
   end
 
+  test "put_assoc/4 raises on invalid struct with the same primary key" do
+    assert_raise ArgumentError,
+                 ~r/expected changeset data to be a Elixir.Ecto.Changeset.HasAssocTest.Profile/,
+                 fn ->
+                   Changeset.change(%Author{profile: %Profile{id: 1}}, profile: %Author{id: 1})
+                 end
+
+    assert_raise ArgumentError,
+                 ~r/expected changeset data to be a Elixir.Ecto.Changeset.HasAssocTest.Post/,
+                 fn ->
+                   Changeset.change(%Author{posts: [%Post{id: 1}]}, posts: [%Author{id: 1}])
+                 end
+  end
+
   test "put_assoc/4 when replacing" do
     profile = %Profile{id: 1, name: "michal"} |> Ecto.put_meta(state: :loaded)
     base_changeset = Changeset.change(%Author{profile: profile})
