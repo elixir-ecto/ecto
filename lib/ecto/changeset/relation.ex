@@ -192,41 +192,26 @@ defmodule Ecto.Changeset.Relation do
   end
 
   # This may be an insert or an update, get all fields.
-  defp do_change(relation, %{__struct__: _} = changeset_or_struct, nil, _allowed_actions, _idx) do
-    changeset = Changeset.change(changeset_or_struct)
-
-    {:ok,
-     changeset
-     |> assert_changeset_struct!(relation)
-     |> put_new_action(action_from_changeset(changeset, nil))}
+  defp do_change(relation, %{__struct__: _} = struct, nil, _allowed_actions, _idx) do
+    changeset = to_related_changeset!(struct, relation)
+    {:ok, put_new_action(changeset, action_from_changeset(changeset, nil))}
   end
 
   defp do_change(relation, nil, current, _allowed_actions, _idx) do
     on_replace(relation, current)
   end
 
-  defp do_change(relation, %Changeset{} = changeset, _current, allowed_actions, _idx) do
-    {:ok,
-     changeset
-     |> assert_changeset_struct!(relation)
-     |> put_new_action(:update)
-     |> check_action!(allowed_actions)}
-  end
-
   defp do_change(relation, %{__struct__: _} = struct, _current, allowed_actions, _idx) do
     {:ok,
      struct
-     |> Ecto.Changeset.change()
-     |> assert_changeset_struct!(relation)
+     |> to_related_changeset!(relation)
      |> put_new_action(:update)
      |> check_action!(allowed_actions)}
   end
 
   defp do_change(relation, changes, current, allowed_actions, idx)
        when is_list(changes) or is_map(changes) do
-    changeset =
-      Ecto.Changeset.change(current || relation.__struct__.build(relation, nil), changes)
-
+    changeset = Changeset.change(current || relation.__struct__.build(relation, nil), changes)
     changeset = put_new_action(changeset, action_from_changeset(changeset, current))
     do_change(relation, changeset, current, allowed_actions, idx)
   end
@@ -247,11 +232,21 @@ defmodule Ecto.Changeset.Relation do
     :update
   end
 
-  defp assert_changeset_struct!(%{data: %{__struct__: mod}} = changeset, %{related: mod}) do
-    changeset
-  end
+  # Checks the struct before wrapping it, so we never call
+  # __changeset__ on a struct that is not the related schema.
+  defp to_related_changeset!(%Changeset{data: %{__struct__: mod}} = changeset, %{related: mod}),
+    do: changeset
 
-  defp assert_changeset_struct!(%{data: data}, %{related: mod}) do
+  defp to_related_changeset!(%{__struct__: mod} = struct, %{related: mod}),
+    do: Changeset.change(struct)
+
+  defp to_related_changeset!(changeset_or_struct, %{related: mod}) do
+    data =
+      case changeset_or_struct do
+        %Changeset{data: data} -> data
+        data -> data
+      end
+
     raise ArgumentError, "expected changeset data to be a #{mod} struct, got: #{inspect(data)}"
   end
 

@@ -1236,6 +1236,12 @@ defmodule Ecto.Changeset.HasAssocTest do
                  fn ->
                    Changeset.change(%Author{}, posts: [%Author{}])
                  end
+
+    assert_raise ArgumentError,
+                 ~r/expected changeset data to be a Elixir.Ecto.Changeset.HasAssocTest.Profile/,
+                 fn ->
+                   Changeset.change(%Author{}, profile: %URI{})
+                 end
   end
 
   test "put_assoc/4 raises on invalid struct with the same primary key" do
