@@ -86,6 +86,29 @@ defmodule Ecto.Repo.HasAssocTest do
     assert_received {:update_all, %{prefix: "prefix", from: %{source: {"my_assoc", _}}}}
   end
 
+  test "on delete with has assocs prefers the :prefix option over the parent schema prefix" do
+    %MySchema{id: 1}
+    |> Ecto.put_meta(prefix: "prefix")
+    |> TestRepo.delete!(prefix: "other")
+
+    assert_received {:delete, %{source: "my_schema", prefix: "other"}}
+
+    for _ <- 1..2 do
+      assert_received {:delete_all, %{prefix: "other", from: %{source: {"my_assoc", _}}}}
+      assert_received {:update_all, %{prefix: "other", from: %{source: {"my_assoc", _}}}}
+    end
+  end
+
+  test "on delete with has assocs supports nil as the :prefix option" do
+    %MySchema{id: 1}
+    |> Ecto.put_meta(prefix: "prefix")
+    |> TestRepo.delete!(prefix: nil)
+
+    assert_received {:delete, %{source: "my_schema", prefix: nil}}
+    assert_received {:delete_all, %{prefix: nil, from: %{source: {"my_assoc", _}}}}
+    assert_received {:update_all, %{prefix: nil, from: %{source: {"my_assoc", _}}}}
+  end
+
   test "handles assocs on insert" do
     sample = %MyAssoc{x: "xyz"}
 
