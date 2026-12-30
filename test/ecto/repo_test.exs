@@ -694,6 +694,14 @@ defmodule Ecto.RepoTest do
       assert_received {:insert, %{source: "my_schema", returning: [:id]}}
     end
 
+    test "on insert loads each value into its own field regardless of the order" do
+      for returning <- [[:id, :n], [:n, :id]] do
+        {:ok, schema} = TestRepo.insert(%MySchemaWithAssoc{}, returning: returning)
+        assert_received {:insert, %{source: "my_schema", returning: [:id, :n]}}
+        assert %{id: 1, n: 2} = schema
+      end
+    end
+
     test "on update" do
       changeset = Ecto.Changeset.change(%MySchemaWithAssoc{id: 1}, %{n: 2})
       TestRepo.update(changeset, returning: [:id])
