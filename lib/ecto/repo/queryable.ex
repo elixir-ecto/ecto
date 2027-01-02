@@ -98,10 +98,10 @@ defmodule Ecto.Repo.Queryable do
     results = all(name, query_for_reload(structs), opts)
 
     [pk] = head.__struct__.__schema__(:primary_key)
+    results = Map.new(results, &{Map.fetch!(&1, pk), &1})
 
     for struct <- structs do
-      struct_pk = Map.fetch!(struct, pk)
-      Enum.find(results, &(Map.fetch!(&1, pk) == struct_pk))
+      Map.get(results, Map.fetch!(struct, pk))
     end
   end
 
@@ -116,11 +116,10 @@ defmodule Ecto.Repo.Queryable do
     results = all(name, query, opts)
 
     [pk] = head.__struct__.__schema__(:primary_key)
+    results = Map.new(results, &{Map.fetch!(&1, pk), &1})
 
     for struct <- structs do
-      struct_pk = Map.fetch!(struct, pk)
-
-      Enum.find(results, &(Map.fetch!(&1, pk) == struct_pk)) ||
+      Map.get(results, Map.fetch!(struct, pk)) ||
         raise "could not reload #{inspect(struct)}, maybe it doesn't exist or was deleted"
     end
   end

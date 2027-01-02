@@ -442,6 +442,22 @@ defmodule Ecto.RepoTest do
     test "reload! returns empty list when given empty list" do
       assert TestRepo.reload!([]) == []
     end
+
+    test "returns results in the order of the given structs" do
+      rows = for {id, x} <- [{3, "c"}, {1, "a"}], do: [id, x, nil, nil, nil, nil]
+      Process.put(:test_repo_all_results, {2, rows})
+
+      one = %MySchema{id: 1}
+      two = %MySchema{id: 2}
+      three = %MySchema{id: 3}
+
+      assert [%{x: "a"}, nil, %{x: "c"}, %{x: "a"}] = TestRepo.reload([one, two, three, one])
+      assert [%{x: "a"}, %{x: "c"}, %{x: "a"}] = TestRepo.reload!([one, three, one])
+
+      assert_raise RuntimeError, ~r"could not reload .*id: 2", fn ->
+        TestRepo.reload!([one, two])
+      end
+    end
   end
 
   defmodule DefaultOptionRepo do
